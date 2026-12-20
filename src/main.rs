@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod config;
+mod library;
 mod recorder;
 mod ts;
 
@@ -16,6 +17,7 @@ fn main() -> Result<()> {
     let cfg = config::load()?;
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("library") => library::run(cfg),
         Some("--save-after") => {
             let secs: u64 = args.get(2).map_or(Ok(10), |s| s.parse())?;
             let rec = recorder::Recorder::start(&cfg)?;
@@ -48,10 +50,11 @@ fn run_tray(cfg: config::Config) -> Result<()> {
     let hk: HotKey = cfg.hotkey.parse()?;
     hotkeys.register(hk)?;
 
+    let open = MenuItem::new("Open library", true, None);
     let save = MenuItem::new(format!("Save clip ({})", cfg.hotkey), true, None);
     let quit = MenuItem::new("Quit", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&save, &quit])?;
+    menu.append_items(&[&open, &save, &quit])?;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip(format!("clipr - last {} s", cfg.buffer_seconds))
@@ -80,7 +83,9 @@ fn run_tray(cfg: config::Config) -> Result<()> {
             }
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
-            if e.id == save.id() {
+            if e.id == open.id() {
+                let _ = std::process::Command::new(std::env::current_exe()?).arg("library").spawn();
+            } else if e.id == save.id() {
                 do_save();
             } else if e.id == quit.id() {
                 return Ok(());
