@@ -39,7 +39,7 @@ fn start_audio() -> Result<Audio> {
     let (tx, rx) = sync_channel::<Vec<f32>>(256);
     // Building an input stream on an output device = WASAPI loopback.
     let stream = dev.build_input_stream(
-        cfg.clone(),
+        cfg,
         move |d: &[f32], _: &cpal::InputCallbackInfo| {
             let _ = tx.try_send(d.to_vec());
         },

@@ -5,14 +5,16 @@ mod recorder;
 mod ts;
 
 use anyhow::Result;
-use global_hotkey::{hotkey::HotKey, GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, TrayIconBuilder};
 
 fn main() -> Result<()> {
     // GUI subsystem: reattach to the launching terminal so prints/errors show there.
     unsafe {
-        windows_sys::Win32::System::Console::AttachConsole(windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS)
+        windows_sys::Win32::System::Console::AttachConsole(
+            windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+        )
     };
     let cfg = config::load()?;
     let args: Vec<String> = std::env::args().collect();
@@ -44,7 +46,9 @@ fn icon() -> Icon {
 }
 
 fn run_tray(cfg: config::Config) -> Result<()> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, TranslateMessage, MSG};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, GetMessageW, MSG, SetTimer, TranslateMessage, WM_TIMER,
+    };
 
     let hotkeys = GlobalHotKeyManager::new()?;
     let hk: HotKey = cfg.hotkey.parse()?;
@@ -70,12 +74,22 @@ fn run_tray(cfg: config::Config) -> Result<()> {
         let _ = tray.set_tooltip(Some(tip));
     };
 
+    // Wake periodically so the library window can request a clip save via save.request.
+    unsafe { SetTimer(std::ptr::null_mut(), 1, 250, None) };
+
     // Blocking message loop: zero CPU while idle; tray/hotkey events arrive via window messages.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
         unsafe {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+        if msg.message == WM_TIMER {
+            let req = config::save_request_path();
+            if req.exists() {
+                let _ = std::fs::remove_file(&req);
+                do_save();
+            }
         }
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
             if e.id == hk.id() && e.state == HotKeyState::Pressed {
@@ -84,7 +98,9 @@ fn run_tray(cfg: config::Config) -> Result<()> {
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
             if e.id == open.id() {
-                let _ = std::process::Command::new(std::env::current_exe()?).arg("library").spawn();
+                let _ = std::process::Command::new(std::env::current_exe()?)
+                    .arg("library")
+                    .spawn();
             } else if e.id == save.id() {
                 do_save();
             } else if e.id == quit.id() {

@@ -49,12 +49,55 @@ pub fn load() -> anyhow::Result<Config> {
         toml::from_str(&std::fs::read_to_string(&path)?)?
     } else {
         let cfg = Config::default();
-        std::fs::create_dir_all(app_dir())?;
-        std::fs::write(&path, toml::to_string_pretty(&cfg)?)?;
+        save(&cfg)?;
         cfg
     };
     std::fs::create_dir_all(&cfg.clips_dir)?;
     Ok(cfg)
+}
+
+/// Writes `%APPDATA%\clipr\config.toml` and ensures the clips folder exists.
+pub fn save(cfg: &Config) -> anyhow::Result<()> {
+    std::fs::create_dir_all(app_dir())?;
+    std::fs::write(app_dir().join("config.toml"), toml::to_string_pretty(cfg)?)?;
+    std::fs::create_dir_all(&cfg.clips_dir)?;
+    Ok(())
+}
+
+/// Library window drops this file so the tray process can dump the RAM buffer.
+pub fn save_request_path() -> PathBuf {
+    app_dir().join("save.request")
+}
+
+/// Returns a short validation error, or `Ok` when the values can be persisted.
+pub fn validate(cfg: &Config) -> Result<(), String> {
+    if cfg.hotkey.trim().is_empty() {
+        return Err("Save hotkey cannot be empty".into());
+    }
+    if !(10..=300).contains(&cfg.buffer_seconds) {
+        return Err("Buffer length must be between 10 and 300 seconds".into());
+    }
+    if cfg.fps == 0 || cfg.fps > 240 {
+        return Err("Frame rate must be between 1 and 240".into());
+    }
+    if !(1..=100).contains(&cfg.bitrate_mbps) {
+        return Err("Bitrate must be between 1 and 100 Mbit/s".into());
+    }
+    if cfg.encoder.trim().is_empty() {
+        return Err("Video encoder cannot be empty".into());
+    }
+    if cfg.clips_dir.as_os_str().is_empty() {
+        return Err("Clips folder cannot be empty".into());
+    }
+    if cfg.ffmpeg.trim().is_empty() {
+        return Err("ffmpeg path cannot be empty".into());
+    }
+    Ok(())
+}
+
+/// Encoded ring-buffer size in megabytes: bitrate × seconds / 8.
+pub fn ram_estimate_mb(buffer_seconds: u32, bitrate_mbps: u32) -> u32 {
+    ((bitrate_mbps as u64 * buffer_seconds as u64) / 8) as u32
 }
 
 #[cfg(test)]
@@ -74,5 +117,21 @@ mod tests {
         let c = Config::default();
         let back: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
         assert_eq!(c, back);
+    }
+
+    #[test]
+    fn validates_ranges() {
+        let mut c = Config::default();
+        assert!(validate(&c).is_ok());
+        c.buffer_seconds = 5;
+        assert!(validate(&c).is_err());
+        c.buffer_seconds = 60;
+        c.hotkey.clear();
+        assert!(validate(&c).is_err());
+    }
+
+    #[test]
+    fn ram_estimate_matches_readme() {
+        assert_eq!(ram_estimate_mb(60, 15), 112);
     }
 }

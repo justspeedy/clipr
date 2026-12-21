@@ -111,11 +111,11 @@ impl Ring {
                 self.pmt_pid = Some(pp);
                 self.pat = Some(*p);
             }
-        } else if Some(id) == self.pmt_pid {
-            if let Some(v) = pmt_video_pid(p) {
-                self.video_pid = Some(v);
-                self.pmt = Some(*p);
-            }
+        } else if Some(id) == self.pmt_pid
+            && let Some(v) = pmt_video_pid(p)
+        {
+            self.video_pid = Some(v);
+            self.pmt = Some(*p);
         }
         if Some(id) == self.video_pid && is_random_access(p) {
             self.segs.push_back((now_ms, Vec::with_capacity(256 * 1024)));
