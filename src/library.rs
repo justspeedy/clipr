@@ -40,6 +40,8 @@ const DANGER_BORDER: Color32 = Color32::from_rgba_unmultiplied_const(239, 68, 68
 const TRIM_BG: Color32 = Color32::from_rgba_unmultiplied_const(96, 165, 250, 61);
 const THUMB_BG: Color32 = Color32::from_rgb(10, 11, 16);
 const INPUT_BG: Color32 = Color32::from_rgb(12, 13, 18);
+const CONTROL_H: f32 = 36.0;
+const PILL_H: f32 = 32.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -398,8 +400,9 @@ fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Light, visuals);
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = Vec2::new(8.0, 8.0);
-        style.spacing.button_padding = Vec2::new(13.0, 8.0);
-        style.spacing.interact_size = Vec2::new(40.0, 36.0);
+        style.spacing.button_padding = Vec2::new(12.0, 0.0);
+        style.spacing.interact_size = Vec2::new(40.0, CONTROL_H);
+        style.spacing.combo_width = 210.0;
         style.spacing.window_margin = Margin::same(16);
         style.visuals.text_edit_bg_color = Some(INPUT_BG);
         style.visuals.extreme_bg_color = INPUT_BG;
@@ -410,6 +413,8 @@ fn field(text: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text)
         .background_color(INPUT_BG)
         .margin(Margin::symmetric(10, 8))
+        .min_size(Vec2::new(0.0, CONTROL_H))
+        .align(Align2::LEFT_CENTER)
 }
 
 fn hairline() -> Stroke {
@@ -430,7 +435,18 @@ fn ghost_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
             .fill(PILL)
             .stroke(hairline())
             .corner_radius(10)
-            .min_size(Vec2::new(0.0, 36.0)),
+            .min_size(Vec2::new(0.0, CONTROL_H)),
+    )
+}
+
+fn sized_ghost_button(ui: &mut egui::Ui, label: &str, size: Vec2) -> egui::Response {
+    ui.add_sized(
+        size,
+        egui::Button::new(RichText::new(label).size(13.0).color(TEXT))
+            .fill(PILL)
+            .stroke(hairline())
+            .corner_radius(10)
+            .min_size(size),
     )
 }
 
@@ -443,7 +459,25 @@ fn primary_button(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) -> egui
                 Color32::from_rgba_unmultiplied(255, 255, 255, 30),
             ))
             .corner_radius(10)
-            .min_size(Vec2::new(0.0, 36.0)),
+            .min_size(Vec2::new(0.0, CONTROL_H)),
+    )
+}
+
+fn sized_primary_button(
+    ui: &mut egui::Ui,
+    label: impl Into<egui::WidgetText>,
+    size: Vec2,
+) -> egui::Response {
+    ui.add_sized(
+        size,
+        egui::Button::new(label)
+            .fill(ACCENT)
+            .stroke(Stroke::new(
+                1.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 30),
+            ))
+            .corner_radius(10)
+            .min_size(size),
     )
 }
 
@@ -453,11 +487,30 @@ fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
             .fill(DANGER_BG)
             .stroke(Stroke::new(1.0, DANGER_BORDER))
             .corner_radius(10)
-            .min_size(Vec2::new(0.0, 36.0)),
+            .min_size(Vec2::new(0.0, CONTROL_H)),
+    )
+}
+
+fn sized_danger_button(ui: &mut egui::Ui, label: &str, size: Vec2) -> egui::Response {
+    ui.add_sized(
+        size,
+        egui::Button::new(RichText::new(label).size(13.0).color(DANGER_FG))
+            .fill(DANGER_BG)
+            .stroke(Stroke::new(1.0, DANGER_BORDER))
+            .corner_radius(10)
+            .min_size(size),
     )
 }
 
 fn pill(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
+    pill_h(ui, text, active, CONTROL_H)
+}
+
+fn compact_pill(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
+    pill_h(ui, text, active, PILL_H)
+}
+
+fn pill_h(ui: &mut egui::Ui, text: &str, active: bool, height: f32) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(text).size(12.0).color(if active {
             TEXT
@@ -467,7 +520,7 @@ fn pill(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
         .fill(if active { PILL_ACTIVE } else { PILL })
         .stroke(hairline())
         .corner_radius(99)
-        .min_size(Vec2::new(0.0, 28.0)),
+        .min_size(Vec2::new(0.0, height)),
     )
 }
 
@@ -496,16 +549,57 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     resp
 }
 
-fn paint_placeholder(ui: &mut egui::Ui, rect: egui::Rect) {
+fn paint_placeholder(ui: &mut egui::Ui, rect: egui::Rect, play_overlay: bool) {
     ui.painter()
         .rect_filled(rect, CornerRadius::same(0), THUMB_BG);
+    let label_pos = if play_overlay {
+        rect.center() + Vec2::new(0.0, 34.0)
+    } else {
+        rect.center()
+    };
     ui.painter().text(
-        rect.center(),
+        label_pos,
         Align2::CENTER_CENTER,
         "No preview",
-        FontId::proportional(13.0),
+        FontId::proportional(12.0),
         TEXT_DIM,
     );
+}
+
+fn paint_play_icon(ui: &egui::Ui, center: egui::Pos2, radius: f32) {
+    ui.painter().circle_filled(
+        center,
+        radius,
+        Color32::from_rgba_unmultiplied(244, 245, 248, 235),
+    );
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            center + Vec2::new(-5.0, -8.0),
+            center + Vec2::new(-5.0, 8.0),
+            center + Vec2::new(9.0, 0.0),
+        ],
+        BG,
+        Stroke::NONE,
+    ));
+}
+
+fn half_width(ui: &egui::Ui) -> f32 {
+    ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).max(0.0)
+}
+
+/// Center children on one midline without consuming leftover panel height.
+/// egui's `horizontal_centered` allocates the full remaining height, which stretches cards.
+fn center_row<R>(
+    ui: &mut egui::Ui,
+    height: f32,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), height),
+        Layout::left_to_right(Align::Center),
+        add_contents,
+    )
+    .inner
 }
 
 fn paint_badge(ui: &egui::Ui, pos: egui::Pos2, align: Align2, text: &str) {
@@ -927,7 +1021,7 @@ impl eframe::App for App {
                     .color(TEXT_MUTED),
                 );
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
+                center_row(ui, CONTROL_H, |ui| {
                     if ghost_button(ui, "Cancel").clicked() {
                         self.confirm_delete = false;
                     }
@@ -1011,23 +1105,37 @@ impl App {
                     .stroke(Stroke::NONE),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(tex) = &self.icon_tex {
-                        ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(34.0)));
-                    }
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("clipr").size(16.0).strong().color(TEXT));
-                            let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                            ui.painter().circle_filled(dot.center(), 4.0, ACCENT);
-                        });
-                        ui.label(
-                            RichText::new(format!("Buffering {}s", self.settings.buffer_seconds))
-                                .size(12.0)
-                                .color(TEXT_MUTED),
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), 34.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        if let Some(tex) = &self.icon_tex {
+                            ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(34.0)));
+                        }
+                        ui.add_space(8.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(ui.available_width(), 34.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                ui.label(RichText::new("clipr").size(16.0).strong().color(TEXT));
+                                center_row(ui, 16.0, |ui| {
+                                    let (dot, _) =
+                                        ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                                    ui.painter().circle_filled(dot.center(), 4.0, ACCENT);
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "Buffering {}s",
+                                            self.settings.buffer_seconds
+                                        ))
+                                        .size(12.0)
+                                        .color(TEXT_MUTED),
+                                    );
+                                });
+                            },
                         );
-                    });
-                });
+                    },
+                );
                 ui.add_space(14.0);
                 if nav_button(
                     ui,
@@ -1055,7 +1163,7 @@ impl App {
                 }
                 ui.add_space(12.0);
                 glass_frame(CARD, 14).show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    center_row(ui, CONTROL_H, |ui| {
                         ui.label(
                             RichText::new("Instant replay")
                                 .size(13.0)
@@ -1072,7 +1180,7 @@ impl App {
                     ui.painter().rect_filled(bar, CornerRadius::same(3), PILL);
                     ui.painter().rect_filled(bar, CornerRadius::same(3), ACCENT);
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
+                    center_row(ui, CONTROL_H, |ui| {
                         ui.label(
                             RichText::new(format!("Last {}s", self.settings.buffer_seconds))
                                 .size(12.0)
@@ -1093,26 +1201,20 @@ impl App {
                         });
                     });
                     ui.add_space(8.0);
-                    let save = ui.add(
-                        egui::Button::new(
-                            RichText::new(format!("Save clip   {}", self.settings.hotkey.trim()))
-                                .size(13.0)
-                                .color(Color32::WHITE),
-                        )
-                        .fill(ACCENT)
-                        .corner_radius(10)
-                        .min_size(Vec2::new(ui.available_width(), 36.0)),
-                    );
-                    if save.clicked() {
+                    if save_clip_button(ui, self.settings.hotkey.trim()).clicked() {
                         *action = Some(UiAction::SaveClip);
                     }
                 });
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        if ghost_button(ui, "Open folder").clicked() {
+                ui.add_space(12.0);
+                let rest = ui.available_size();
+                ui.allocate_ui_with_layout(rest, Layout::bottom_up(Align::Min), |ui| {
+                    center_row(ui, CONTROL_H, |ui| {
+                        let w = half_width(ui);
+                        if sized_ghost_button(ui, "Open folder", Vec2::new(w, CONTROL_H)).clicked()
+                        {
                             *action = Some(UiAction::OpenFolder);
                         }
-                        if ghost_button(ui, "Refresh").clicked() {
+                        if sized_ghost_button(ui, "Refresh", Vec2::new(w, CONTROL_H)).clicked() {
                             *action = Some(UiAction::Reload);
                         }
                     });
@@ -1154,51 +1256,56 @@ impl App {
                     .stroke(Stroke::NONE),
             )
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.label(
-                        RichText::new(if self.tab == Tab::Clips {
-                            "Clips"
-                        } else {
-                            "Customize"
-                        })
-                        .size(18.0)
-                        .strong()
-                        .color(TEXT),
-                    );
-                    if self.tab == Tab::Clips {
-                        ui.add(
-                            field(&mut self.filter)
-                                .desired_width(200.0)
-                                .hint_text("Search clips..."),
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), CONTROL_H),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(if self.tab == Tab::Clips {
+                                "Clips"
+                            } else {
+                                "Customize"
+                            })
+                            .size(18.0)
+                            .strong()
+                            .color(TEXT),
                         );
-                        if pill(ui, "All", !self.trimmed_only).clicked() {
-                            self.trimmed_only = false;
+                        if self.tab == Tab::Clips {
+                            ui.add(
+                                field(&mut self.filter)
+                                    .desired_width(200.0)
+                                    .min_size(Vec2::new(200.0, CONTROL_H))
+                                    .hint_text("Search clips..."),
+                            );
+                            if pill(ui, "All", !self.trimmed_only).clicked() {
+                                self.trimmed_only = false;
+                            }
+                            if pill(ui, "Trimmed", self.trimmed_only).clicked() {
+                                self.trimmed_only = true;
+                            }
                         }
-                        if pill(ui, "Trimmed", self.trimmed_only).clicked() {
-                            self.trimmed_only = true;
-                        }
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if pill(
-                            ui,
-                            &format!("Hotkey {}", self.settings.hotkey.trim()),
-                            false,
-                        )
-                        .clicked()
-                        {
-                            *action = Some(UiAction::Customize);
-                        }
-                        if pill(
-                            ui,
-                            &format!("Buffer {}s", self.settings.buffer_seconds),
-                            false,
-                        )
-                        .clicked()
-                        {
-                            *action = Some(UiAction::Customize);
-                        }
-                    });
-                });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if pill(
+                                ui,
+                                &format!("Hotkey {}", self.settings.hotkey.trim()),
+                                false,
+                            )
+                            .clicked()
+                            {
+                                *action = Some(UiAction::Customize);
+                            }
+                            if pill(
+                                ui,
+                                &format!("Buffer {}s", self.settings.buffer_seconds),
+                                false,
+                            )
+                            .clicked()
+                            {
+                                *action = Some(UiAction::Customize);
+                            }
+                        });
+                    },
+                );
             });
     }
 
@@ -1315,6 +1422,7 @@ impl App {
                     let thumb_h = card_w * 9.0 / 16.0;
                     let (rect, _) =
                         ui.allocate_exact_size(Vec2::new(card_w, thumb_h), Sense::hover());
+                    let play_overlay = selected || ui.rect_contains_pointer(rect);
                     if let Some(tex) = &thumb {
                         ui.put(
                             rect,
@@ -1328,7 +1436,7 @@ impl App {
                                 }),
                         );
                     } else {
-                        paint_placeholder(ui, rect);
+                        paint_placeholder(ui, rect, play_overlay);
                     }
                     if let Some(d) = &dur {
                         paint_badge(
@@ -1376,20 +1484,7 @@ impl App {
             let overlay =
                 egui::Rect::from_min_size(inner.response.rect.min, Vec2::new(card_w, thumb_h));
             let c = overlay.center();
-            ui.painter().circle_filled(
-                c,
-                21.0,
-                Color32::from_rgba_unmultiplied(244, 245, 248, 235),
-            );
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![
-                    c + Vec2::new(-5.0, -8.0),
-                    c + Vec2::new(-5.0, 8.0),
-                    c + Vec2::new(9.0, 0.0),
-                ],
-                BG,
-                Stroke::NONE,
-            ));
+            paint_play_icon(ui, c, 21.0);
             let play_rect = egui::Rect::from_center_size(c, Vec2::splat(42.0));
             if ui
                 .interact(
@@ -1451,20 +1546,9 @@ impl App {
                     .corner_radius(14),
             );
         } else {
-            paint_placeholder(ui, rect);
+            paint_placeholder(ui, rect, true);
         }
-        let c = rect.center();
-        ui.painter()
-            .circle_filled(c, 22.0, Color32::from_rgba_unmultiplied(244, 245, 248, 235));
-        ui.painter().add(egui::Shape::convex_polygon(
-            vec![
-                c + Vec2::new(-5.0, -8.0),
-                c + Vec2::new(-5.0, 8.0),
-                c + Vec2::new(9.0, 0.0),
-            ],
-            BG,
-            Stroke::NONE,
-        ));
+        paint_play_icon(ui, rect.center(), 22.0);
         if preview.clicked() {
             *action = Some(UiAction::Play(path.clone()));
         }
@@ -1483,25 +1567,33 @@ impl App {
         };
         ui.label(RichText::new(stats).size(12.0).color(TEXT_MUTED));
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if primary_button(
+        center_row(ui, CONTROL_H, |ui| {
+            let w = half_width(ui);
+            if sized_primary_button(
                 ui,
                 RichText::new("Play clip").size(13.0).color(Color32::WHITE),
+                Vec2::new(w, CONTROL_H),
             )
             .clicked()
             {
                 *action = Some(UiAction::Play(path.clone()));
             }
-            if ghost_button(ui, "Reveal file").clicked() {
+            if sized_ghost_button(ui, "Reveal file", Vec2::new(w, CONTROL_H)).clicked() {
                 *action = Some(UiAction::Reveal(path.clone()));
             }
         });
 
         ui.add_space(12.0);
         ui.label(RichText::new("Rename").size(13.0).color(TEXT_MUTED));
-        ui.horizontal(|ui| {
-            ui.add(field(&mut self.rename_draft).desired_width(ui.available_width() - 100.0));
-            if ghost_button(ui, "Save name").clicked() {
+        center_row(ui, CONTROL_H, |ui| {
+            let save_w = 96.0;
+            let field_w = (ui.available_width() - save_w - ui.spacing().item_spacing.x).max(80.0);
+            ui.add(
+                field(&mut self.rename_draft)
+                    .desired_width(field_w)
+                    .min_size(Vec2::new(field_w, CONTROL_H)),
+            );
+            if sized_ghost_button(ui, "Save name", Vec2::new(save_w, CONTROL_H)).clicked() {
                 *action = Some(UiAction::Rename);
             }
         });
@@ -1514,7 +1606,7 @@ impl App {
                 (Some(s), Some(e)) if e > s => format!("Keep {}", format_clock(e - s)),
                 _ => "Keep --:--".into(),
             };
-            ui.horizontal(|ui| {
+            center_row(ui, CONTROL_H, |ui| {
                 ui.label(
                     RichText::new("Lossless trim")
                         .size(14.0)
@@ -1533,33 +1625,38 @@ impl App {
                 cols[0].add(
                     field(&mut self.trim_start)
                         .desired_width(f32::INFINITY)
+                        .min_size(Vec2::new(0.0, CONTROL_H))
                         .font(egui::TextStyle::Monospace),
                 );
                 cols[1].label(RichText::new("End").size(12.0).color(TEXT_DIM));
                 cols[1].add(
                     field(&mut self.trim_end)
                         .desired_width(f32::INFINITY)
+                        .min_size(Vec2::new(0.0, CONTROL_H))
                         .hint_text("MM:SS")
                         .font(egui::TextStyle::Monospace),
                 );
             });
             ui.add_space(8.0);
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Save lossless trim").size(13.0).color(TEXT))
-                        .fill(PILL)
-                        .stroke(hairline())
-                        .corner_radius(10)
-                        .min_size(Vec2::new(ui.available_width(), 36.0)),
-                )
-                .clicked()
+            if sized_ghost_button(
+                ui,
+                "Save lossless trim",
+                Vec2::new(ui.available_width(), CONTROL_H),
+            )
+            .clicked()
             {
                 *action = Some(UiAction::Trim);
             }
         });
 
         ui.add_space(12.0);
-        if danger_button(ui, "Move to Recycle Bin").clicked() {
+        if sized_danger_button(
+            ui,
+            "Move to Recycle Bin",
+            Vec2::new(ui.available_width(), CONTROL_H),
+        )
+        .clicked()
+        {
             *action = Some(UiAction::AskDelete);
         }
         ui.label(
@@ -1619,122 +1716,184 @@ impl App {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.set_max_width(780.0);
-                    glass_frame(PANEL, 20).show(ui, |ui| {
-                        ui.label(
-                            RichText::new("Clip duration")
-                                .size(16.0)
-                                .strong()
-                                .color(TEXT),
-                        );
-                        ui.label(
-                            RichText::new("How many seconds of instant replay stay in RAM.")
-                                .size(12.0)
-                                .color(TEXT_DIM),
-                        );
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            for secs in [15, 30, 60, 90, 120] {
-                                if pill(
-                                    ui,
-                                    &format!("{secs}s"),
-                                    self.settings.buffer_seconds == secs,
-                                )
-                                .clicked()
-                                {
-                                    self.settings.buffer_seconds = secs;
-                                    self.buffer_draft = secs.to_string();
-                                }
-                            }
-                        });
-                        ui.add_space(8.0);
-                        let mut secs = self.settings.buffer_seconds;
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add(
-                                    egui::Slider::new(&mut secs, 10..=300)
-                                        .step_by(5.0)
-                                        .show_value(false),
-                                )
-                                .changed()
-                            {
-                                self.settings.buffer_seconds = secs;
-                                self.buffer_draft = secs.to_string();
-                            }
-                            if ui
-                                .add(field(&mut self.buffer_draft).desired_width(64.0))
-                                .changed()
-                                && let Ok(v) = self.buffer_draft.trim().parse::<u32>()
-                            {
-                                self.settings.buffer_seconds = v.clamp(10, 300);
-                            }
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} MB RAM",
-                                    ram_estimate_mb(
-                                        self.settings.buffer_seconds,
-                                        self.settings.bitrate_mbps
-                                    )
-                                ))
-                                .size(13.0)
-                                .color(TEXT_MUTED),
+                    let gap = 12.0;
+                    let col_w = ((ui.available_width() - gap) / 2.0).max(280.0);
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(col_w * 2.0 + gap, 0.0),
+                        Layout::left_to_right(Align::Min),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(col_w, 0.0),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.set_min_width(col_w);
+                                    ui.set_max_width(col_w);
+                                    glass_frame(PANEL, 20).show(ui, |ui| {
+                                        ui.set_min_height(214.0);
+                                        ui.label(
+                                            RichText::new("Clip duration")
+                                                .size(16.0)
+                                                .strong()
+                                                .color(TEXT),
+                                        );
+                                        ui.label(
+                                            RichText::new(
+                                                "How many seconds of instant replay stay in RAM.",
+                                            )
+                                            .size(12.0)
+                                            .color(TEXT_DIM),
+                                        );
+                                        ui.add_space(8.0);
+                                        center_row(ui, CONTROL_H, |ui| {
+                                            for secs in [15, 30, 60, 90, 120] {
+                                                if compact_pill(
+                                                    ui,
+                                                    &format!("{secs}s"),
+                                                    self.settings.buffer_seconds == secs,
+                                                )
+                                                .clicked()
+                                                {
+                                                    self.settings.buffer_seconds = secs;
+                                                    self.buffer_draft = secs.to_string();
+                                                }
+                                            }
+                                        });
+                                        ui.add_space(8.0);
+                                        let mut secs = self.settings.buffer_seconds;
+                                        ui.allocate_ui_with_layout(
+                                            Vec2::new(ui.available_width(), CONTROL_H),
+                                            Layout::left_to_right(Align::Center),
+                                            |ui| {
+                                                ui.spacing_mut().slider_width =
+                                                    (ui.available_width() - 150.0).max(80.0);
+                                                if ui
+                                                    .add(
+                                                        egui::Slider::new(&mut secs, 10..=300)
+                                                            .step_by(5.0)
+                                                            .show_value(false),
+                                                    )
+                                                    .changed()
+                                                {
+                                                    self.settings.buffer_seconds = secs;
+                                                    self.buffer_draft = secs.to_string();
+                                                }
+                                                if ui
+                                                    .add(
+                                                        field(&mut self.buffer_draft)
+                                                            .desired_width(56.0)
+                                                            .min_size(Vec2::new(56.0, CONTROL_H)),
+                                                    )
+                                                    .changed()
+                                                    && let Ok(v) =
+                                                        self.buffer_draft.trim().parse::<u32>()
+                                                {
+                                                    self.settings.buffer_seconds = v.clamp(10, 300);
+                                                }
+                                                ui.label(
+                                                    RichText::new(format!(
+                                                        "{} MB RAM",
+                                                        ram_estimate_mb(
+                                                            self.settings.buffer_seconds,
+                                                            self.settings.bitrate_mbps
+                                                        )
+                                                    ))
+                                                    .size(13.0)
+                                                    .color(TEXT_MUTED),
+                                                );
+                                            },
+                                        );
+                                    });
+                                },
                             );
-                        });
-                    });
-                    ui.add_space(12.0);
-                    glass_frame(PANEL, 20).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("Clip hotkey").size(16.0).strong().color(TEXT));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ghost_button(ui, "Reset to F8").clicked() {
-                                    self.settings.hotkey = "F8".into();
-                                    self.listening_hotkey = false;
-                                }
-                            });
-                        });
-                        ui.add_space(8.0);
-                        let label = if self.listening_hotkey {
-                            "Listening… press a shortcut, Esc to cancel"
-                        } else {
-                            "Click to record hotkey"
-                        };
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new(label).size(13.0).color(TEXT))
-                                    .fill(if self.listening_hotkey {
-                                        ACCENT_SOFT
-                                    } else {
-                                        CARD
-                                    })
-                                    .stroke(Stroke::new(
-                                        1.0,
-                                        if self.listening_hotkey {
-                                            ACCENT_BORDER
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(col_w, 0.0),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.set_min_width(col_w);
+                                    ui.set_max_width(col_w);
+                                    glass_frame(PANEL, 20).show(ui, |ui| {
+                                        ui.set_min_height(214.0);
+                                        center_row(ui, CONTROL_H, |ui| {
+                                            ui.label(
+                                                RichText::new("Clip hotkey")
+                                                    .size(16.0)
+                                                    .strong()
+                                                    .color(TEXT),
+                                            );
+                                            ui.with_layout(
+                                                Layout::right_to_left(Align::Center),
+                                                |ui| {
+                                                    if ghost_button(ui, "Reset to F8").clicked() {
+                                                        self.settings.hotkey = "F8".into();
+                                                        self.listening_hotkey = false;
+                                                    }
+                                                },
+                                            );
+                                        });
+                                        ui.add_space(8.0);
+                                        let label = if self.listening_hotkey {
+                                            "Listening… press a shortcut, Esc to cancel"
                                         } else {
-                                            BORDER
-                                        },
-                                    ))
-                                    .corner_radius(10)
-                                    .min_size(Vec2::new(ui.available_width(), 36.0)),
-                            )
-                            .clicked()
-                        {
-                            self.listening_hotkey = true;
-                        }
-                        ui.label(
-                            RichText::new(format!("Current: {}", self.settings.hotkey))
-                                .size(12.0)
-                                .color(TEXT_MUTED),
-                        );
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            for preset in ["F8", "F9", "Alt+F10", "Ctrl+Shift+S"] {
-                                if pill(ui, preset, self.settings.hotkey == preset).clicked() {
-                                    self.settings.hotkey = preset.into();
-                                    self.listening_hotkey = false;
-                                }
-                            }
-                        });
-                    });
+                                            "Click to record hotkey"
+                                        };
+                                        if ui
+                                            .add_sized(
+                                                Vec2::new(ui.available_width(), CONTROL_H),
+                                                egui::Button::new(
+                                                    RichText::new(label).size(13.0).color(TEXT),
+                                                )
+                                                .fill(if self.listening_hotkey {
+                                                    ACCENT_SOFT
+                                                } else {
+                                                    CARD
+                                                })
+                                                .stroke(Stroke::new(
+                                                    1.0,
+                                                    if self.listening_hotkey {
+                                                        ACCENT_BORDER
+                                                    } else {
+                                                        BORDER
+                                                    },
+                                                ))
+                                                .corner_radius(10)
+                                                .min_size(Vec2::new(
+                                                    ui.available_width(),
+                                                    CONTROL_H,
+                                                )),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.listening_hotkey = true;
+                                        }
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "Current: {}",
+                                                self.settings.hotkey
+                                            ))
+                                            .size(12.0)
+                                            .color(TEXT_MUTED),
+                                        );
+                                        ui.add_space(6.0);
+                                        center_row(ui, CONTROL_H, |ui| {
+                                            for preset in ["F8", "F9", "Alt+F10", "Ctrl+Shift+S"] {
+                                                if compact_pill(
+                                                    ui,
+                                                    preset,
+                                                    self.settings.hotkey == preset,
+                                                )
+                                                .clicked()
+                                                {
+                                                    self.settings.hotkey = preset.into();
+                                                    self.listening_hotkey = false;
+                                                }
+                                            }
+                                        });
+                                    });
+                                },
+                            );
+                        },
+                    );
                     ui.add_space(12.0);
                     glass_frame(PANEL, 20).show(ui, |ui| {
                         ui.label(
@@ -1754,35 +1913,54 @@ impl App {
                             "Frame rate (FPS)",
                             "GPU capture rate via ddagrab",
                             |ui| {
-                                ui.add(field(&mut self.fps_draft).desired_width(210.0));
+                                ui.add(
+                                    field(&mut self.fps_draft)
+                                        .desired_width(210.0)
+                                        .min_size(Vec2::new(210.0, CONTROL_H)),
+                                );
                             },
                         );
                         setting_row(ui, "Bitrate (Mbit/s)", "NVENC target video bitrate", |ui| {
-                            ui.add(field(&mut self.bitrate_draft).desired_width(210.0));
+                            ui.add(
+                                field(&mut self.bitrate_draft)
+                                    .desired_width(210.0)
+                                    .min_size(Vec2::new(210.0, CONTROL_H)),
+                            );
                         });
                         setting_row(ui, "Video encoder", "Hardware NVENC encoder", |ui| {
-                            egui::ComboBox::from_id_salt("encoder")
-                                .width(210.0)
-                                .selected_text(self.settings.encoder.clone())
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(
-                                        &mut self.settings.encoder,
-                                        "h264_nvenc".into(),
-                                        "h264_nvenc",
-                                    );
-                                    ui.selectable_value(
-                                        &mut self.settings.encoder,
-                                        "hevc_nvenc".into(),
-                                        "hevc_nvenc",
-                                    );
-                                });
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(210.0, CONTROL_H),
+                                Layout::left_to_right(Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().interact_size.y = CONTROL_H;
+                                    egui::ComboBox::from_id_salt("encoder")
+                                        .width(210.0)
+                                        .selected_text(self.settings.encoder.clone())
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(
+                                                &mut self.settings.encoder,
+                                                "h264_nvenc".into(),
+                                                "h264_nvenc",
+                                            );
+                                            ui.selectable_value(
+                                                &mut self.settings.encoder,
+                                                "hevc_nvenc".into(),
+                                                "hevc_nvenc",
+                                            );
+                                        });
+                                },
+                            );
                         });
                         setting_row(
                             ui,
                             "Monitor index",
                             "DXGI output index (0 = primary)",
                             |ui| {
-                                ui.add(field(&mut self.monitor_draft).desired_width(210.0));
+                                ui.add(
+                                    field(&mut self.monitor_draft)
+                                        .desired_width(210.0)
+                                        .min_size(Vec2::new(210.0, CONTROL_H)),
+                                );
                             },
                         );
                         setting_row(
@@ -1798,7 +1976,11 @@ impl App {
                             "Clips folder",
                             "Where saved MP4 files are written",
                             |ui| {
-                                ui.add(field(&mut self.clips_dir_draft).desired_width(210.0));
+                                ui.add(
+                                    field(&mut self.clips_dir_draft)
+                                        .desired_width(210.0)
+                                        .min_size(Vec2::new(210.0, CONTROL_H)),
+                                );
                             },
                         );
                         setting_row(
@@ -1806,11 +1988,15 @@ impl App {
                             "FFmpeg binary",
                             "ffmpeg.exe on PATH, or a full path",
                             |ui| {
-                                ui.add(field(&mut self.ffmpeg_draft).desired_width(210.0));
+                                ui.add(
+                                    field(&mut self.ffmpeg_draft)
+                                        .desired_width(210.0)
+                                        .min_size(Vec2::new(210.0, CONTROL_H)),
+                                );
                             },
                         );
                         ui.add_space(10.0);
-                        ui.horizontal(|ui| {
+                        center_row(ui, CONTROL_H, |ui| {
                             if primary_button(
                                 ui,
                                 RichText::new("Save settings")
@@ -1834,26 +2020,119 @@ impl App {
 }
 
 fn nav_button(ui: &mut egui::Ui, label: &str, pill_text: &str, active: bool) -> egui::Response {
-    ui.add(
-        egui::Button::new(
-            RichText::new(format!("{label}    {pill_text}"))
-                .size(13.0)
-                .color(if active { TEXT } else { TEXT_MUTED }),
-        )
-        .fill(if active { PILL_ACTIVE } else { PILL })
-        .stroke(hairline())
-        .corner_radius(10)
-        .min_size(Vec2::new(ui.available_width(), 36.0)),
-    )
+    let size = Vec2::new(ui.available_width(), CONTROL_H);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let fill = if active || resp.hovered() {
+        PILL_ACTIVE
+    } else {
+        PILL
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(10),
+        fill,
+        hairline(),
+        egui::StrokeKind::Inside,
+    );
+    let cy = rect.center().y;
+    let icon_c = egui::pos2(rect.left() + 18.0, cy);
+    let icon_color = if active { TEXT } else { TEXT_MUTED };
+    if label == "Clips" {
+        ui.painter().rect_stroke(
+            egui::Rect::from_center_size(icon_c, Vec2::new(12.0, 10.0)),
+            CornerRadius::same(2),
+            Stroke::new(1.4, icon_color),
+            egui::StrokeKind::Inside,
+        );
+        ui.painter()
+            .circle_filled(icon_c + Vec2::new(-2.0, -1.0), 1.4, icon_color);
+    } else {
+        ui.painter().hline(
+            icon_c.x - 6.0..=icon_c.x + 6.0,
+            cy - 3.0,
+            Stroke::new(1.4, icon_color),
+        );
+        ui.painter().hline(
+            icon_c.x - 6.0..=icon_c.x + 6.0,
+            cy + 3.0,
+            Stroke::new(1.4, icon_color),
+        );
+        ui.painter()
+            .circle_filled(egui::pos2(icon_c.x - 2.0, cy - 3.0), 2.0, icon_color);
+        ui.painter()
+            .circle_filled(egui::pos2(icon_c.x + 2.0, cy + 3.0), 2.0, icon_color);
+    }
+    ui.painter().text(
+        egui::pos2(rect.left() + 32.0, cy),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(13.0),
+        icon_color,
+    );
+    let badge_font = FontId::proportional(11.0);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(pill_text.to_owned(), badge_font, TEXT_MUTED);
+    let pad = Vec2::new(7.0, 3.0);
+    let badge_size = galley.size() + pad * 2.0;
+    let badge = Align2::RIGHT_CENTER.anchor_size(egui::pos2(rect.right() - 8.0, cy), badge_size);
+    ui.painter().rect(
+        badge,
+        CornerRadius::same(99),
+        PILL,
+        hairline(),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(badge.min + pad, galley, TEXT_MUTED);
+    resp
+}
+
+fn save_clip_button(ui: &mut egui::Ui, hotkey: &str) -> egui::Response {
+    let size = Vec2::new(ui.available_width(), CONTROL_H);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(10),
+        ACCENT,
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 30)),
+        egui::StrokeKind::Inside,
+    );
+    let cy = rect.center().y;
+    ui.painter()
+        .circle_filled(egui::pos2(rect.left() + 18.0, cy), 5.0, Color32::WHITE);
+    ui.painter().text(
+        egui::pos2(rect.left() + 30.0, cy),
+        Align2::LEFT_CENTER,
+        "Save clip",
+        FontId::proportional(13.0),
+        Color32::WHITE,
+    );
+    let key_font = FontId::proportional(11.0);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(hotkey.to_owned(), key_font, Color32::WHITE);
+    let pad = Vec2::new(7.0, 3.0);
+    let key_size = galley.size() + pad * 2.0;
+    let key = Align2::RIGHT_CENTER.anchor_size(egui::pos2(rect.right() - 8.0, cy), key_size);
+    ui.painter().rect(
+        key,
+        CornerRadius::same(6),
+        Color32::from_rgba_unmultiplied(255, 255, 255, 36),
+        Stroke::NONE,
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(key.min + pad, galley, Color32::WHITE);
+    resp
 }
 
 fn setting_row(ui: &mut egui::Ui, name: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
+    center_row(ui, 48.0, |ui| {
         ui.vertical(|ui| {
             ui.label(RichText::new(name).size(14.0).color(TEXT));
             ui.label(RichText::new(desc).size(12.0).color(TEXT_DIM));
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.set_min_height(CONTROL_H);
             control(ui);
         });
     });
