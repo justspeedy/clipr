@@ -42,6 +42,58 @@ const THUMB_BG: Color32 = Color32::from_rgb(10, 11, 16);
 const INPUT_BG: Color32 = Color32::from_rgb(12, 13, 18);
 const CONTROL_H: f32 = 36.0;
 const PILL_H: f32 = 32.0;
+const FONT_INTER_MEDIUM: &str = "Inter-Medium";
+const FONT_INTER_SEMIBOLD: &str = "Inter-SemiBold";
+const FONT_JB_MONO_MEDIUM: &str = "JetBrainsMono-Medium";
+const FONT_SEMIBOLD: &str = "semibold";
+
+fn semibold_family() -> egui::FontFamily {
+    egui::FontFamily::Name(FONT_SEMIBOLD.into())
+}
+
+fn ui_fonts() -> egui::FontDefinitions {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        FONT_INTER_MEDIUM.into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-Medium.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        FONT_INTER_SEMIBOLD.into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-SemiBold.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        FONT_JB_MONO_MEDIUM.into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/JetBrainsMono-Medium.ttf"
+        ))),
+    );
+
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        family.insert(0, FONT_INTER_MEDIUM.into());
+    }
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+        family.insert(0, FONT_JB_MONO_MEDIUM.into());
+    }
+
+    let mut semibold = vec![FONT_INTER_SEMIBOLD.into(), FONT_INTER_MEDIUM.into()];
+    if let Some(proportional) = fonts.families.get(&egui::FontFamily::Proportional) {
+        for name in proportional {
+            if !semibold.iter().any(|existing| existing == name) {
+                semibold.push(name.clone());
+            }
+        }
+    }
+    fonts.families.insert(semibold_family(), semibold);
+    fonts
+}
+
+fn apply_fonts(ctx: &egui::Context) {
+    ctx.set_fonts(ui_fonts());
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -406,6 +458,10 @@ fn apply_theme(ctx: &egui::Context) {
         style.spacing.window_margin = Margin::same(16);
         style.visuals.text_edit_bg_color = Some(INPUT_BG);
         style.visuals.extreme_bg_color = INPUT_BG;
+        style.text_styles.insert(
+            egui::TextStyle::Heading,
+            FontId::new(18.0, semibold_family()),
+        );
     });
 }
 
@@ -1010,6 +1066,7 @@ impl eframe::App for App {
                 ui.label(
                     RichText::new("Move clip to Recycle Bin?")
                         .size(16.0)
+                        .family(semibold_family())
                         .strong(),
                 );
                 ui.add_space(6.0);
@@ -1118,7 +1175,13 @@ impl App {
                             Layout::top_down(Align::Min),
                             |ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.label(RichText::new("clipr").size(16.0).strong().color(TEXT));
+                                ui.label(
+                                    RichText::new("clipr")
+                                        .size(16.0)
+                                        .family(semibold_family())
+                                        .strong()
+                                        .color(TEXT),
+                                );
                                 center_row(ui, 16.0, |ui| {
                                     let (dot, _) =
                                         ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
@@ -1167,6 +1230,7 @@ impl App {
                         ui.label(
                             RichText::new("Instant replay")
                                 .size(13.0)
+                                .family(semibold_family())
                                 .strong()
                                 .color(TEXT),
                         );
@@ -1229,6 +1293,7 @@ impl App {
                             ui.label(
                                 RichText::new(format_size(self.library_bytes()))
                                     .size(16.0)
+                                    .family(semibold_family())
                                     .strong()
                                     .color(TEXT),
                             );
@@ -1267,6 +1332,7 @@ impl App {
                                 "Customize"
                             })
                             .size(18.0)
+                            .family(semibold_family())
                             .strong()
                             .color(TEXT),
                         );
@@ -1554,7 +1620,13 @@ impl App {
         }
 
         ui.add_space(10.0);
-        ui.label(RichText::new(&name).size(15.0).strong().color(TEXT));
+        ui.label(
+            RichText::new(&name)
+                .size(15.0)
+                .family(semibold_family())
+                .strong()
+                .color(TEXT),
+        );
         let stats = match duration {
             Some(d) => format!(
                 "{} · {} · {} fps · {}",
@@ -1571,7 +1643,10 @@ impl App {
             let w = half_width(ui);
             if sized_primary_button(
                 ui,
-                RichText::new("Play clip").size(13.0).color(Color32::WHITE),
+                RichText::new("Play clip")
+                    .size(13.0)
+                    .family(semibold_family())
+                    .color(Color32::WHITE),
                 Vec2::new(w, CONTROL_H),
             )
             .clicked()
@@ -1610,6 +1685,7 @@ impl App {
                 ui.label(
                     RichText::new("Lossless trim")
                         .size(14.0)
+                        .family(semibold_family())
                         .strong()
                         .color(TEXT),
                 );
@@ -1734,6 +1810,7 @@ impl App {
                                         ui.label(
                                             RichText::new("Clip duration")
                                                 .size(16.0)
+                                                .family(semibold_family())
                                                 .strong()
                                                 .color(TEXT),
                                         );
@@ -1818,6 +1895,7 @@ impl App {
                                             ui.label(
                                                 RichText::new("Clip hotkey")
                                                     .size(16.0)
+                                                    .family(semibold_family())
                                                     .strong()
                                                     .color(TEXT),
                                             );
@@ -1899,6 +1977,7 @@ impl App {
                         ui.label(
                             RichText::new("Recording & storage")
                                 .size(16.0)
+                                .family(semibold_family())
                                 .strong()
                                 .color(TEXT),
                         );
@@ -2001,6 +2080,7 @@ impl App {
                                 ui,
                                 RichText::new("Save settings")
                                     .size(13.0)
+                                    .family(semibold_family())
                                     .color(Color32::WHITE),
                             )
                             .clicked()
@@ -2104,7 +2184,7 @@ fn save_clip_button(ui: &mut egui::Ui, hotkey: &str) -> egui::Response {
         egui::pos2(rect.left() + 30.0, cy),
         Align2::LEFT_CENTER,
         "Save clip",
-        FontId::proportional(13.0),
+        FontId::new(13.0, semibold_family()),
         Color32::WHITE,
     );
     let key_font = FontId::proportional(11.0);
@@ -2157,6 +2237,7 @@ pub fn run(cfg: Config) -> anyhow::Result<()> {
         "clipr",
         opts,
         Box::new(move |cc| {
+            apply_fonts(&cc.egui_ctx);
             apply_theme(&cc.egui_ctx);
             let (_tx, rx) = channel();
             let mut app = App {
@@ -2247,5 +2328,52 @@ mod tests {
             Some("F8")
         );
         assert_eq!(format_hotkey(false, false, false, "Nope"), None);
+    }
+
+    #[test]
+    fn custom_fonts_register() {
+        let fonts = ui_fonts();
+        for name in ["Inter-Medium", "Inter-SemiBold", "JetBrainsMono-Medium"] {
+            assert!(
+                fonts.font_data.contains_key(name),
+                "missing embedded font data {name}"
+            );
+        }
+
+        let proportional = fonts
+            .families
+            .get(&egui::FontFamily::Proportional)
+            .expect("proportional family");
+        assert_eq!(
+            proportional.first().map(String::as_str),
+            Some("Inter-Medium")
+        );
+        assert!(
+            proportional.len() > 1,
+            "proportional family should keep egui fallbacks"
+        );
+
+        let monospace = fonts
+            .families
+            .get(&egui::FontFamily::Monospace)
+            .expect("monospace family");
+        assert_eq!(
+            monospace.first().map(String::as_str),
+            Some("JetBrainsMono-Medium")
+        );
+        assert!(
+            monospace.len() > 1,
+            "monospace family should keep egui fallbacks"
+        );
+
+        let semibold = fonts
+            .families
+            .get(&semibold_family())
+            .expect("semibold family");
+        assert_eq!(semibold.first().map(String::as_str), Some("Inter-SemiBold"));
+        assert!(
+            semibold.iter().any(|name| name == "Inter-Medium"),
+            "semibold family should fall back to Inter-Medium"
+        );
     }
 }
