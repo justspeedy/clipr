@@ -2,7 +2,7 @@
 
 Lightweight instant-replay recorder for Windows 11 + NVIDIA. Keeps the last N seconds
 of your screen and system audio in RAM and saves them as MP4 on a hotkey, without re-encoding.
-Includes a small clip library (thumbnails, play, rename, delete, lossless trim).
+Includes a clip library (thumbnails, play, rename, delete, lossless trim, and customize).
 
 ## How it works
 
@@ -51,6 +51,9 @@ ffmpeg = "ffmpeg"
 ```
 
 The ffmpeg log is at `%APPDATA%\clipr\ffmpeg.log`, thumbnails in `%APPDATA%\clipr\thumbs`.
+The library Customize view edits the same `config.toml`; restart clipr for recorder changes to apply.
+App, tray, and window icons use `assets/icon-B.svg` / `assets/clipr.ico`.
+Save clip in the library asks the tray process to dump the RAM buffer (same as the hotkey).
 
 ## Measured (RTX 5070 Ti, 1080p60, 15 Mbit/s, 16 threads)
 

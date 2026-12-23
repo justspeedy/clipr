@@ -49,12 +49,78 @@ pub fn load() -> anyhow::Result<Config> {
         toml::from_str(&std::fs::read_to_string(&path)?)?
     } else {
         let cfg = Config::default();
-        std::fs::create_dir_all(app_dir())?;
-        std::fs::write(&path, toml::to_string_pretty(&cfg)?)?;
+        save(&cfg)?;
         cfg
     };
     std::fs::create_dir_all(&cfg.clips_dir)?;
     Ok(cfg)
+}
+
+/// Writes `%APPDATA%\clipr\config.toml` and ensures the clips folder exists.
+pub fn save(cfg: &Config) -> anyhow::Result<()> {
+    save_to(&app_dir().join("config.toml"), cfg)
+}
+
+/// Atomically writes `cfg` to `path` (temp file + replace).
+pub fn save_to(path: &std::path::Path, cfg: &Config) -> anyhow::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, toml::to_string_pretty(cfg)?)?;
+    if path.exists() {
+        std::fs::remove_file(path)?;
+    }
+    std::fs::rename(&tmp, path)?;
+    std::fs::create_dir_all(&cfg.clips_dir)?;
+    Ok(())
+}
+
+/// Library window drops this file so the tray process can dump the RAM buffer.
+pub fn save_request_path() -> PathBuf {
+    app_dir().join("save.request")
+}
+
+/// Returns a short validation error, or `Ok` when the values can be persisted.
+pub fn validate(cfg: &Config) -> Result<(), String> {
+    if cfg.hotkey.trim().is_empty() {
+        return Err("Save hotkey cannot be empty".into());
+    }
+    if !valid_hotkey(&cfg.hotkey) {
+        return Err("Save hotkey is not a valid shortcut".into());
+    }
+    if !(10..=300).contains(&cfg.buffer_seconds) {
+        return Err("Buffer length must be between 10 and 300 seconds".into());
+    }
+    if cfg.fps == 0 || cfg.fps > 240 {
+        return Err("Frame rate must be between 1 and 240".into());
+    }
+    if !(1..=100).contains(&cfg.bitrate_mbps) {
+        return Err("Bitrate must be between 1 and 100 Mbit/s".into());
+    }
+    if cfg.encoder.trim().is_empty() {
+        return Err("Video encoder cannot be empty".into());
+    }
+    if cfg.clips_dir.as_os_str().is_empty() {
+        return Err("Clips folder cannot be empty".into());
+    }
+    if cfg.ffmpeg.trim().is_empty() {
+        return Err("ffmpeg path cannot be empty".into());
+    }
+    Ok(())
+}
+
+/// Encoded ring-buffer size in megabytes: round(bitrate × seconds / 8).
+pub fn ram_estimate_mb(buffer_seconds: u32, bitrate_mbps: u32) -> u32 {
+    ((buffer_seconds as f64 * bitrate_mbps as f64) / 8.0).round() as u32
+}
+
+/// True when `hotkey` parses with the same rules the tray uses.
+pub fn valid_hotkey(hotkey: &str) -> bool {
+    hotkey
+        .trim()
+        .parse::<global_hotkey::hotkey::HotKey>()
+        .is_ok()
 }
 
 #[cfg(test)]
@@ -74,5 +140,48 @@ mod tests {
         let c = Config::default();
         let back: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
         assert_eq!(c, back);
+    }
+
+    #[test]
+    fn validates_ranges() {
+        let mut c = Config::default();
+        assert!(validate(&c).is_ok());
+        c.buffer_seconds = 5;
+        assert!(validate(&c).is_err());
+        c.buffer_seconds = 60;
+        c.hotkey.clear();
+        assert!(validate(&c).is_err());
+    }
+
+    #[test]
+    fn ram_estimate_matches_readme() {
+        assert_eq!(ram_estimate_mb(60, 15), 113);
+    }
+
+    #[test]
+    fn hotkey_parser_accepts_presets() {
+        for key in ["F8", "F9", "Alt+F10", "Ctrl+Shift+S"] {
+            assert!(valid_hotkey(key), "{key}");
+        }
+        assert!(!valid_hotkey(""));
+        assert!(!valid_hotkey("NotAKey"));
+    }
+
+    #[test]
+    fn save_to_roundtrip() {
+        let dir = std::env::temp_dir().join("clipr-config-test");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("config.toml");
+        let cfg = Config {
+            hotkey: "F9".into(),
+            buffer_seconds: 90,
+            clips_dir: dir.join("clips"),
+            ..Config::default()
+        };
+        save_to(&path, &cfg).unwrap();
+        let back: Config = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(back.hotkey, "F9");
+        assert_eq!(back.buffer_seconds, 90);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

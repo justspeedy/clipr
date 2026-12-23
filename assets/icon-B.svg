@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="cliprB-bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#181A20"/>
+      <stop offset="100%" stop-color="#0D0E12"/>
+    </linearGradient>
+  </defs>
+  <!-- Matte carbon base -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#cliprB-bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="44" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="8"/>
+  <!-- Outer 16:9 clip frame brackets -->
+  <path d="M 44 96 L 44 68 Q 44 56 56 56 L 92 56" stroke="#F4F4F5" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 212 160 L 212 188 Q 212 200 200 200 L 164 200" stroke="#F4F4F5" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 44 160 L 44 188 Q 44 200 56 200 L 92 200" stroke="#F4F4F5" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Sharp double rewind chevron -->
+  <path d="M 118 96 L 78 128 L 118 160" stroke="#F4F4F5" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 164 96 L 124 128 L 164 160" stroke="#A1A1AA" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bold crimson record dot anchored top-right inside frame -->
+  <circle cx="192" cy="76" r="28" fill="#EF4444"/>
+</svg>
