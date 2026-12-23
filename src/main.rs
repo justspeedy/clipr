@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod config;
+mod icon;
 mod library;
 mod recorder;
 mod ts;
@@ -33,16 +34,7 @@ fn main() -> Result<()> {
 }
 
 fn icon() -> Icon {
-    let n = 32;
-    let mut px = Vec::with_capacity(n * n * 4);
-    for y in 0..n {
-        for x in 0..n {
-            let (dx, dy) = (x as i32 - 16, y as i32 - 16);
-            let a = if dx * dx + dy * dy < 196 { 255 } else { 0 };
-            px.extend_from_slice(&[230, 40, 60, a]); // red record dot
-        }
-    }
-    Icon::from_rgba(px, n as u32, n as u32).unwrap()
+    Icon::from_rgba(icon::rgba(32), 32, 32).unwrap()
 }
 
 fn run_tray(cfg: config::Config) -> Result<()> {
