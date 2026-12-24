@@ -2,8 +2,12 @@
 mod config;
 mod icon;
 mod library;
+mod monitors;
 mod recorder;
+mod sound;
+mod theme;
 mod ts;
+mod widgets;
 
 use anyhow::Result;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
@@ -37,7 +41,15 @@ fn icon() -> Icon {
     Icon::from_rgba(icon::rgba(32), 32, 32).unwrap()
 }
 
-fn run_tray(cfg: config::Config) -> Result<()> {
+fn tooltip(cfg: &config::Config, rec: &recorder::Recorder) -> String {
+    match rec.audio_error() {
+        Some(_) => "clipr - recording without sound, could not capture it".into(),
+        None if !cfg.audio => format!("clipr - last {} s, sound off", cfg.buffer_seconds),
+        None => format!("clipr - last {} s", cfg.buffer_seconds),
+    }
+}
+
+fn run_tray(mut cfg: config::Config) -> Result<()> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetMessageW, MSG, SetTimer, TranslateMessage, WM_TIMER,
     };
@@ -57,8 +69,11 @@ fn run_tray(cfg: config::Config) -> Result<()> {
         .with_icon(icon())
         .build()?;
 
-    let rec = recorder::Recorder::start(&cfg)?;
-    let do_save = || {
+    let mut rec = recorder::Recorder::start(&cfg)?;
+    let _ = tray.set_tooltip(Some(tooltip(&cfg, &rec)));
+    let mut stamp = config::saved_stamp();
+    let mut flag = Some(recorder::RecordingFlag::raise());
+    let do_save = |rec: &recorder::Recorder| {
         let tip = match rec.save() {
             Ok(p) => format!("clipr - saved {}", p.file_name().unwrap().to_string_lossy()),
             Err(e) => format!("clipr - save failed: {e}"),
@@ -77,15 +92,40 @@ fn run_tray(cfg: config::Config) -> Result<()> {
             DispatchMessageW(&msg);
         }
         if msg.message == WM_TIMER {
+            if flag.is_some() && !rec.alive() {
+                flag = None;
+                let _ = tray.set_tooltip(Some("clipr - recording stopped, see ffmpeg.log"));
+            }
+            // Sound and monitor apply while recording; the other settings need a restart of clipr.
+            let now = config::saved_stamp();
+            if now != stamp
+                && let Some(saved) = config::read_saved()
+            {
+                stamp = now;
+                let restart = cfg.needs_new_capture(&saved);
+                cfg.copy_live_from(&saved);
+                rec.set_volume(cfg.volume);
+                if restart {
+                    let tip = match recorder::Recorder::start(&cfg) {
+                        Ok(new) => {
+                            rec = new;
+                            flag.get_or_insert_with(recorder::RecordingFlag::raise);
+                            tooltip(&cfg, &rec)
+                        }
+                        Err(e) => format!("clipr - new settings not applied: {e}"),
+                    };
+                    let _ = tray.set_tooltip(Some(tip));
+                }
+            }
             let req = config::save_request_path();
             if req.exists() {
                 let _ = std::fs::remove_file(&req);
-                do_save();
+                do_save(&rec);
             }
         }
         while let Ok(e) = GlobalHotKeyEvent::receiver().try_recv() {
             if e.id == hk.id() && e.state == HotKeyState::Pressed {
-                do_save();
+                do_save(&rec);
             }
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
@@ -94,7 +134,7 @@ fn run_tray(cfg: config::Config) -> Result<()> {
                     .arg("library")
                     .spawn();
             } else if e.id == save.id() {
-                do_save();
+                do_save(&rec);
             } else if e.id == quit.id() {
                 return Ok(());
             }

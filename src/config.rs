@@ -15,9 +15,22 @@ pub struct Config {
     pub monitor: u32,
     /// Capture system audio (WASAPI loopback).
     pub audio: bool,
+    /// Recorded loudness in percent, 0 to 100.
+    pub volume: u32,
+    /// Whether apps in neither list below are recorded, also ones opened later.
+    pub other_apps: bool,
+    /// Exe names that are recorded when `other_apps` is off.
+    pub record_apps: Vec<String>,
+    /// Exe names that are left out when `other_apps` is on.
+    pub skip_apps: Vec<String>,
+    /// Older setting for a single app, moved to `skip_apps` when read.
+    #[serde(skip_serializing)]
+    pub skip_app: String,
     pub clips_dir: PathBuf,
     /// Path to ffmpeg.exe (default: from PATH).
     pub ffmpeg: String,
+    /// Clipr's window is light instead of dark.
+    pub light_theme: bool,
 }
 
 impl Default for Config {
@@ -31,8 +44,14 @@ impl Default for Config {
             encoder: "h264_nvenc".into(),
             monitor: 0,
             audio: true,
+            volume: 100,
+            other_apps: true,
+            record_apps: vec![],
+            skip_apps: vec![],
+            skip_app: String::new(),
             clips_dir: PathBuf::from(home).join("Videos").join("clipr"),
             ffmpeg: "ffmpeg".into(),
+            light_theme: false,
         }
     }
 }
@@ -42,11 +61,101 @@ pub fn app_dir() -> PathBuf {
     PathBuf::from(base).join("clipr")
 }
 
+/// Which sound ends up in the clips. Apps are exe names.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SoundSource {
+    Off,
+    AllExcept(Vec<String>),
+    Only(Vec<String>),
+}
+
+fn has(list: &[String], exe: &str) -> bool {
+    list.iter().any(|a| a.eq_ignore_ascii_case(exe))
+}
+
+impl Config {
+    fn parse(text: &str) -> Result<Self, toml::de::Error> {
+        let mut cfg: Self = toml::from_str(text)?;
+        let old = std::mem::take(&mut cfg.skip_app);
+        if !old.trim().is_empty() && !has(&cfg.skip_apps, old.trim()) {
+            cfg.skip_apps.push(old.trim().into());
+        }
+        Ok(cfg)
+    }
+
+    pub fn sound_source(&self) -> SoundSource {
+        match (self.audio, self.other_apps) {
+            (false, _) => SoundSource::Off,
+            (true, true) => SoundSource::AllExcept(self.skip_apps.clone()),
+            (true, false) => SoundSource::Only(self.record_apps.clone()),
+        }
+    }
+
+    pub fn records_app(&self, exe: &str) -> bool {
+        if self.other_apps {
+            !has(&self.skip_apps, exe)
+        } else {
+            has(&self.record_apps, exe)
+        }
+    }
+
+    pub fn set_app(&mut self, exe: &str, record: bool) {
+        // `skip_apps` also remembers switched-off apps while `other_apps` is off.
+        for (list, keep) in [
+            (&mut self.skip_apps, !record),
+            (&mut self.record_apps, record && !self.other_apps),
+        ] {
+            if !keep {
+                list.retain(|a| !a.eq_ignore_ascii_case(exe));
+            } else if !has(list, exe) {
+                list.push(exe.into());
+            }
+        }
+    }
+
+    /// Switches all other apps. The apps in `listed` keep the state they have.
+    pub fn set_other_apps<'a>(&mut self, on: bool, listed: impl Iterator<Item = &'a str>) {
+        let states: Vec<_> = listed.map(|exe| (exe, self.records_app(exe))).collect();
+        self.other_apps = on;
+        for (exe, record) in states {
+            self.set_app(exe, record);
+        }
+    }
+
+    /// True when the recorder has to start again to follow `other`.
+    pub fn needs_new_capture(&self, other: &Config) -> bool {
+        self.sound_source() != other.sound_source() || self.monitor != other.monitor
+    }
+
+    /// Takes over the settings that apply while recording.
+    pub fn copy_live_from(&mut self, other: &Config) {
+        self.audio = other.audio;
+        self.volume = other.volume;
+        self.other_apps = other.other_apps;
+        self.record_apps = other.record_apps.clone();
+        self.skip_apps = other.skip_apps.clone();
+        self.monitor = other.monitor;
+    }
+}
+
+/// Reads the saved settings without creating anything. `None` while the file is being replaced.
+pub fn read_saved() -> Option<Config> {
+    Config::parse(&std::fs::read_to_string(app_dir().join("config.toml")).ok()?).ok()
+}
+
+/// Changes whenever config.toml is saved.
+pub fn saved_stamp() -> Option<std::time::SystemTime> {
+    std::fs::metadata(app_dir().join("config.toml"))
+        .ok()?
+        .modified()
+        .ok()
+}
+
 /// Loads %APPDATA%\clipr\config.toml, writing defaults on first run.
 pub fn load() -> anyhow::Result<Config> {
     let path = app_dir().join("config.toml");
     let cfg = if path.exists() {
-        toml::from_str(&std::fs::read_to_string(&path)?)?
+        Config::parse(&std::fs::read_to_string(&path)?)?
     } else {
         let cfg = Config::default();
         save(&cfg)?;
@@ -98,6 +207,12 @@ pub fn validate(cfg: &Config) -> Result<(), String> {
     if !(1..=100).contains(&cfg.bitrate_mbps) {
         return Err("Bitrate must be between 1 and 100 Mbit/s".into());
     }
+    if cfg.volume > 100 {
+        return Err("Sound volume must be between 0 and 100 percent".into());
+    }
+    if cfg.sound_source() == SoundSource::Only(vec![]) {
+        return Err("Switch on at least one app, or switch off Record sound".into());
+    }
     if cfg.encoder.trim().is_empty() {
         return Err("Video encoder cannot be empty".into());
     }
@@ -133,6 +248,78 @@ mod tests {
         assert_eq!(c.buffer_seconds, 30);
         assert_eq!(c.hotkey, "F9");
         assert_eq!(c.fps, Config::default().fps);
+        // Files from before the sound settings keep recording everything at full volume.
+        assert_eq!(
+            (c.sound_source(), c.volume),
+            (SoundSource::AllExcept(vec![]), 100)
+        );
+    }
+
+    #[test]
+    fn old_single_app_setting_moves_to_the_list() {
+        let c = Config::parse("skip_app = \"Discord.exe\"").unwrap();
+        assert_eq!(c.skip_apps, ["Discord.exe"]);
+        let saved = toml::to_string_pretty(&c).unwrap();
+        assert!(!saved.contains("skip_app ="), "{saved}");
+        assert_eq!(Config::parse(&saved).unwrap(), c);
+    }
+
+    #[test]
+    fn choosing_apps() {
+        let mut c = Config::default();
+        c.set_app("Discord.exe", false);
+        c.set_app("firefox.exe", false);
+        assert!(!c.records_app("discord.exe") && c.records_app("game.exe"));
+        c.set_app("DISCORD.exe", true);
+        assert_eq!(
+            c.sound_source(),
+            SoundSource::AllExcept(vec!["firefox.exe".into()])
+        );
+        c.set_app("firefox.exe", true);
+        assert_eq!(c, Config::default(), "switching back leaves no trace");
+
+        c.other_apps = false;
+        assert!(validate(&c).is_err(), "no app at all");
+        c.set_app("game.exe", true);
+        c.set_app("Discord.exe", true);
+        assert!(validate(&c).is_ok());
+        assert!(c.records_app("Discord.exe") && !c.records_app("firefox.exe"));
+        c.set_app("Discord.exe", false);
+        assert_eq!(c.sound_source(), SoundSource::Only(vec!["game.exe".into()]));
+        c.audio = false;
+        assert_eq!(c.sound_source(), SoundSource::Off);
+    }
+
+    #[test]
+    fn switching_all_other_apps_keeps_the_listed_ones() {
+        let mut c = Config::default();
+        c.set_app("music.exe", false);
+        c.set_app("Discord.exe", false);
+        let before = c.clone();
+        let listed = ["Discord.exe", "game.exe", "music.exe"];
+        c.set_other_apps(false, listed.into_iter());
+        assert_eq!(c.sound_source(), SoundSource::Only(vec!["game.exe".into()]));
+        c.set_other_apps(true, listed.into_iter());
+        assert_eq!(c, before);
+    }
+
+    #[test]
+    fn live_settings() {
+        let mut running = Config {
+            fps: 30,
+            ..Config::default()
+        };
+        let mut new = Config {
+            volume: 40,
+            ..Config::default()
+        };
+        assert!(!running.needs_new_capture(&new));
+        new.monitor = 1;
+        assert!(running.needs_new_capture(&new));
+        running.copy_live_from(&new);
+        assert_eq!((running.volume, running.monitor, running.fps), (40, 1, 30));
+        new.volume = 101;
+        assert!(validate(&new).is_err());
     }
 
     #[test]

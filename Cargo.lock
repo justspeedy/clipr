@@ -283,6 +283,8 @@ dependencies = [
  "toml",
  "trash",
  "tray-icon",
+ "windows",
+ "windows-core",
  "windows-sys 0.101.0",
  "winresource",
 ]

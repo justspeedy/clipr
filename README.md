@@ -2,7 +2,7 @@
 
 Lightweight instant-replay recorder for Windows 11 + NVIDIA. Keeps the last N seconds
 of your screen and system audio in RAM and saves them as MP4 on a hotkey, without re-encoding.
-Includes a clip library (thumbnails, play, rename, delete, lossless trim, and customize).
+Includes a clip library (thumbnails, play, rename, delete, lossless trim, and settings).
 
 ## How it works
 
@@ -32,6 +32,7 @@ target\release\clipr.exe             # tray + hotkey (default F8)
 target\release\clipr.exe library     # clip library window (also in the tray menu)
 target\release\clipr.exe --save-after 20   # test: record 20 s, save, exit
 cargo test
+$env:CLIPR_SHOTS = "folder"; cargo test shots -- --ignored   # pictures of every view
 ```
 
 ## Config
@@ -44,14 +45,23 @@ buffer_seconds = 60
 fps = 60
 bitrate_mbps = 15
 encoder = "h264_nvenc"   # or hevc_nvenc
-monitor = 0              # DXGI output index
-audio = true             # system audio via WASAPI loopback
+monitor = 0              # DXGI output index, picked from a picture of your monitors in Settings
+audio = true             # system audio via WASAPI loopback, false = clips without sound
+volume = 100             # loudness in clips, 0 to 100 percent
+other_apps = true        # record every app except skip_apps, false = only record_apps
+record_apps = []         # used when other_apps = false, e.g. ["game.exe", "Discord.exe"]
+skip_apps = []           # used when other_apps = true, e.g. ["Discord.exe"]
 clips_dir = 'C:\Users\you\Videos\clipr'
 ffmpeg = "ffmpeg"
+light_theme = false      # library window: light instead of dark
 ```
 
 The ffmpeg log is at `%APPDATA%\clipr\ffmpeg.log`, thumbnails in `%APPDATA%\clipr\thumbs`.
-The library Customize view edits the same `config.toml`; restart clipr for recorder changes to apply.
+The library Settings view edits the same `config.toml`; sound and monitor settings apply
+while recording, restart clipr for the other recorder changes. Switching sound on or off, changing apps or
+the monitor starts the replay buffer again.
+The sun or moon button in the library switches between dark and light and applies at once.
+Fonts: Gabarito (headings) and Onest (text), both under the OFL, in `assets/fonts`.
 App, tray, and window icons use `assets/icon-B.svg` / `assets/clipr.ico`.
 Save clip in the library asks the tray process to dump the RAM buffer (same as the hotkey).
 
@@ -67,6 +77,9 @@ Save clip in the library asks the tray process to dump the RAM buffer (same as t
 
 - Trim cuts on keyframes (1 s GOP), so it is accurate to about 1 second.
 - Microphone is not recorded, only system audio. Loopback must be 32-bit float (Windows default).
+- Choosing apps needs Windows 11 (process loopback). An app that starts playing sound is picked up within a second.
+  When only some apps are recorded, Windows system sounds are not. Windows captures an app together with the
+  apps it started, so an app is left silent when that would let in the sound of one you switched off.
 - Captures a whole monitor (no per-window capture). Exclusive-fullscreen games may need borderless mode.
 - `av1_nvenc` is not supported by the TS ring buffer (h264/hevc only).
 - If ffmpeg dies, the tray keeps running but saving fails; restart clipr (see ffmpeg.log).
